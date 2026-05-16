@@ -97,14 +97,33 @@ export function OrgQRScanner() {
       if (!selectedDeviceId) setSelectedDeviceId(allDevices[0].deviceId)
 
       const reader = new BrowserQRCodeReader()
-      const controls = await reader.decodeFromVideoDevice(
-        activeId || allDevices[0].deviceId,
+      const resolvedId = activeId || allDevices[0].deviceId
+      const controls = await reader.decodeFromConstraints(
+        {
+          video: {
+            deviceId: { exact: resolvedId },
+            width: { min: 640, ideal: 1920, max: 3840 },
+            height: { min: 480, ideal: 1080, max: 2160 },
+          },
+        },
         el,
         (res) => {
           if (res) void handleScannedToken(res.getText())
         }
       )
       controlsRef.current = controls
+
+      // Enable continuous autofocus where supported (Chrome/Android).
+      // focusMode is a non-standard extended constraint — silently ignored elsewhere.
+      const stream = el.srcObject as MediaStream | null
+      const videoTrack = stream?.getVideoTracks()[0]
+      if (videoTrack) {
+        try {
+          await videoTrack.applyConstraints({
+            advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
+          })
+        } catch { /* unsupported on this browser/device — no-op */ }
+      }
     }
 
     await Promise.race([start(), timeout])
